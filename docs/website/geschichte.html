@@ -144,6 +144,19 @@
           </div>
         </div>
 
+        <div class="timeline-item">
+          <div class="timeline-date">2026-10-01</div>
+          <div class="timeline-title" data-i18n="geschichte.phase11.title">Phase 11 &mdash; Brownout-Fix, Dimmung &amp; weicherer Ziffernwechsel</div>
+          <div class="timeline-body">
+            <p data-i18n="geschichte.phase11.body">Die Uhr startet jetzt an jedem getesteten Netzteil sauber: Die Anodenwiderstände wurden von 10 auf 22&nbsp;k&Omega; erhöht, und die Einschaltlasten sind zeitlich entzerrt &mdash; erst startet das Funkmodul, dann blenden die sechs Röhren nacheinander auf (<code>hvDimmerSoftStart()</code>). Ein dauerhaftes Startprotokoll im NVS (<code>boot_diag.ino</code>) hält für die letzten 20 Starts Reset-Grund, erreichten Start-Schritt und Laufzeit fest. Außerdem läuft die HV-PWM jetzt mit 100&nbsp;Hz und 10&nbsp;Bit, damit der Nacht-Dimmregler mit den Pro-Röhre-Optokopplern wieder wirkt, und der Ziffernwechsel folgt einer an die Wahrnehmung angepassten Potenzkurve (900&nbsp;ms).</p>
+            <div class="akkordeon">
+              <input type="checkbox" id="acc-10">
+              <label class="akkordeon-label" for="acc-10"><span data-i18n="geschichte.acc10.label">Problem: Unsauberer Start je nach Netzteil</span> <span class="akkordeon-arrow">&#9654;</span></label>
+              <div class="akkordeon-content" data-i18n="geschichte.acc10.content">Beim Einschalten blinkte die Uhr, die Uhrzeit blieb stehen oder die Röhren blitzten auf &mdash; abhängig vom Netzteil. Ursache war ein zu hoher Röhrenstrom: Die Anodenwiderstände R65&ndash;R70 hatten nur 10&nbsp;k&Omega; (Referenzuhr: 33&nbsp;k&Omega;), die Uhr zog mit sechs Röhren über 1&nbsp;A an 5&nbsp;V. Mit 22&nbsp;k&Omega; sind es rund 760&nbsp;mA. Zusätzlich startet das Funkmodul seine HF-Kalibrierung jetzt, bevor die Röhren Strom ziehen. Das Startprotokoll überlebt auch vollständigen Spannungsverlust, so lässt sich die Uhr am problematischen Netzteil betreiben und die Historie danach am PC auslesen.</div>
+            </div>
+          </div>
+        </div>
+
       </div><!-- /timeline -->
     </div>
   </main>

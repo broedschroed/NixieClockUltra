@@ -136,6 +136,11 @@ const I18N_EN = {
   "geschichte.acc9.label": "Problem: Integer Underflow at Low Dim Brightness",
   "geschichte.acc9.content": "At very low night-dim brightness (&le;5&nbsp;%), a <code>uint8_t</code> subtraction in the fade calculation underflowed, producing randomly jumping brightness values instead of a smooth ramp. Cause: unsigned integer subtraction with a negative intermediate result. Fix: minimum dim value computed proportionally to the target brightness, plus a defensive clamp in the fade function.",
 
+  "geschichte.phase11.title": "Phase 11 &mdash; Brownout Fix, Dimming &amp; Smoother Digit Transition",
+  "geschichte.phase11.body": "The clock now starts cleanly on every power supply tested: the anode resistors were raised from 10 to 22&nbsp;k&Omega;, and the power-up loads are spread out over time &mdash; the radio module starts first, then the six tubes fade up one after another (<code>hvDimmerSoftStart()</code>). A persistent boot log in NVS (<code>boot_diag.ino</code>) records the reset reason, the boot step reached and the uptime for the last 20 starts. In addition, the HV PWM now runs at 100&nbsp;Hz with 10&nbsp;bits so the night dimming slider works again with the per-tube optocouplers, and the digit transition follows a perception-matched power curve (900&nbsp;ms).",
+  "geschichte.acc10.label": "Problem: Unclean Start Depending on the Power Supply",
+  "geschichte.acc10.content": "At power-up the clock blinked, the time froze or the tubes flashed &mdash; depending on the power supply. The cause was too much tube current: the anode resistors R65&ndash;R70 were only 10&nbsp;k&Omega; (reference clock: 33&nbsp;k&Omega;), so with six tubes the clock drew over 1&nbsp;A at 5&nbsp;V. With 22&nbsp;k&Omega; it is around 760&nbsp;mA. In addition, the radio module now runs its RF calibration before the tubes draw current. The boot log survives even a complete power loss, so the clock can be run on the problematic power supply and the history read out on a PC afterwards.",
+
   "dokumentation.meta.title": "Documentation – Nixie Clock Ultra",
   "dokumentation.h1": "Documentation &amp; Downloads",
   "dokumentation.systemdoku.title": "System Documentation",

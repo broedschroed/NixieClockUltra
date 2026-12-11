@@ -136,6 +136,11 @@ const I18N_DE = {
   "geschichte.acc9.label": "Problem: Integer-Underflow bei niedriger Dimm-Helligkeit",
   "geschichte.acc9.content": "Bei sehr niedriger Nacht-Dimm-Helligkeit (&le;5&nbsp;%) unterlief eine <code>uint8_t</code>-Subtraktion in der Fade-Berechnung und lieferte statt einer gleichmäßigen Rampe zufällig springende Helligkeitswerte. Ursache: vorzeichenlose Ganzzahl-Subtraktion mit negativem Zwischenergebnis. Lösung: Mindest-Dimm-Wert proportional zur Ziel-Helligkeit berechnet, plus defensive Begrenzung in der Fade-Funktion.",
 
+  "geschichte.phase11.title": "Phase 11 &mdash; Brownout-Fix, Dimmung &amp; weicherer Ziffernwechsel",
+  "geschichte.phase11.body": "Die Uhr startet jetzt an jedem getesteten Netzteil sauber: Die Anodenwiderstände wurden von 10 auf 22&nbsp;k&Omega; erhöht, und die Einschaltlasten sind zeitlich entzerrt &mdash; erst startet das Funkmodul, dann blenden die sechs Röhren nacheinander auf (<code>hvDimmerSoftStart()</code>). Ein dauerhaftes Startprotokoll im NVS (<code>boot_diag.ino</code>) hält für die letzten 20 Starts Reset-Grund, erreichten Start-Schritt und Laufzeit fest. Außerdem läuft die HV-PWM jetzt mit 100&nbsp;Hz und 10&nbsp;Bit, damit der Nacht-Dimmregler mit den Pro-Röhre-Optokopplern wieder wirkt, und der Ziffernwechsel folgt einer an die Wahrnehmung angepassten Potenzkurve (900&nbsp;ms).",
+  "geschichte.acc10.label": "Problem: Unsauberer Start je nach Netzteil",
+  "geschichte.acc10.content": "Beim Einschalten blinkte die Uhr, die Uhrzeit blieb stehen oder die Röhren blitzten auf &mdash; abhängig vom Netzteil. Ursache war ein zu hoher Röhrenstrom: Die Anodenwiderstände R65&ndash;R70 hatten nur 10&nbsp;k&Omega; (Referenzuhr: 33&nbsp;k&Omega;), die Uhr zog mit sechs Röhren über 1&nbsp;A an 5&nbsp;V. Mit 22&nbsp;k&Omega; sind es rund 760&nbsp;mA. Zusätzlich startet das Funkmodul seine HF-Kalibrierung jetzt, bevor die Röhren Strom ziehen. Das Startprotokoll überlebt auch vollständigen Spannungsverlust, so lässt sich die Uhr am problematischen Netzteil betreiben und die Historie danach am PC auslesen.",
+
   "dokumentation.meta.title": "Dokumentation – Nixie Clock Ultra",
   "dokumentation.h1": "Dokumentation &amp; Downloads",
   "dokumentation.systemdoku.title": "Systemdokumentation",

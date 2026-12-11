@@ -214,7 +214,103 @@ Technische Dokumentation (ODT) mit eingebetteten Schaltplänen:
 
 ---
 
-## Aktueller Stand (2026-07-12)
+## Phase 9.1 – Website-Sprachumschalter (2026-07-12)
+
+**Ziel:** Die Projektwebseite (`docs/website/`) sollte zusätzlich auf Englisch lesbar sein – ohne Build-Schritt, damit der GitHub-Pages-Workflow den Ordner weiterhin unverändert hochladen kann.
+
+**Umsetzung:**
+- Client-seitiger Umschalter Deutsch/Englisch auf allen 6 Seiten, ohne Seiten-Reload und ohne URL-Wechsel
+- Wörterbücher `js/i18n-de.js` und `js/i18n-en.js` (ein Key pro Textbaustein, z. B. `nav.*`, `geschichte.phase9.*`), übersetzbare Elemente per `data-i18n`-Attribut markiert
+- `js/i18n.js` setzt die Texte und merkt sich die Sprachwahl in `localStorage` (Standard: Deutsch), damit sie über die Seitennavigation hinweg erhalten bleibt
+
+---
+
+## Phase 9.2 – Röhrentest (2026-07-19)
+
+**Ziel:** Diagnosefunktion, um jede Ziffer jeder Röhre optisch zu prüfen (defekte Kathode, kalte Lötstelle an Transistor/MCP23017). Die Slot-Machine-Animation reicht dafür nicht, da die Röhren dort nie synchron auf einer Ziffer stehen bleiben.
+
+**Umsetzung:**
+- `tube_test_math.h` (neu): reine Logik (`tubeTestFillDigits()`, `tubeTestIsFinished()`), host-testbar (`test/tube_test_math_test.cpp`)
+- `tube_test.ino` (neu): non-blocking State-Machine, angetrieben von `updateTubeTest()` in `loop()` – alle 6 Röhren zeigen gleichzeitig nacheinander die Ziffern 0–9 für je 2 s (20 s Gesamtlaufzeit), in voller Helligkeit
+- Start/Abbruch ausschließlich über die Web-UI (Button in der Karte „Slot-Animation“), Endpunkte `/api/tubetest/start` und `/api/tubetest/stop`, Fortschritt über `/api/status`
+- Nacht-Modus-Helligkeitsumschaltung in `loop()` während des Tests gesperrt (sonst hätte sie die volle Testhelligkeit mitten im Lauf überschrieben)
+
+**Bewusst akzeptierter Randfall:** Die IR-Fernbedienung (SLOT/DATE/SET) kann einen laufenden Test unterbrechen, da `handleIR()` vor der Röhrentest-Prüfung in `loop()` läuft – analog zum bestehenden Verhalten im Nacht-Modus nicht gefixt.
+
+**Hardware-Test:** Auf der echten Uhr bestätigt, läuft wie erwartet.
+
+---
+
+## Phase 10 – Pro-Röhre-HV-Dimmer (2026-07-25)
+
+**Problem:** Beim weichen Ziffernwechsel (Phase 9) wurde die gemeinsame Anodenspannung aller 6 Röhren ab- und wieder aufgeblendet – auch die Röhren, deren Ziffer sich gar nicht ändert. Im Sekundentakt flackerten dadurch Stunden und Minuten sichtbar mit. Außerdem lief der weiche Wechsel nur bei normaler Helligkeit, nicht im gedimmten Nacht-Modus.
+
+**Architekturentscheidung:** Das Nixie Display Board bekommt optional 6 eigene TLP627-Anodenschalter (einen pro Röhre) statt des einen gemeinsamen. Weil die Nachrüstung optional ist, schaltet ein Compile-Switch `HV_PER_TUBE_DIMMER` in `NixieClockUltra.ino` zwischen beiden Varianten um; ohne ihn verhält sich die Firmware exakt wie vorher.
+
+**Umsetzung:**
+- Pins `HV_TUBE_PIN_0`…`_5` = GPIO 38/47/15/16/17/18 (HZ, HE, MZ, ME, SZ, SE), ausgewählt unter Vermeidung von Strapping-, USB-, JTAG- und PSRAM/Flash-Pins sowie der bereits belegten und reservierten Pins
+- `hv_dimmer.ino`: Hardware-Abstraktion mit `hvDimmerSetDutyAll()` und `hvDimmerSetDutyTube()`, der `#ifdef`-Zweig ist komplett in dieser Datei gekapselt; ohne Switch ignoriert `hvDimmerSetDutyTube()` den Röhrenindex und steuert den gemeinsamen Schalter an
+- `digit_fade_math.h`: neue host-testbare Funktion `computeChangedMask()` – Bitmaske der Röhren, deren Ziffer sich ändert
+- `display.ino`: `commitDigits()` berechnet die Maske vor dem Überschreiben der Ziffern und übergibt sie an `startDigitFade(newDigits, changedMask, fadeMs)`; nur die markierten Röhren blenden ab
+- Weicher Ziffernwechsel jetzt auch im Nacht-Dimm-Modus, dort zwischen Minimal-Duty und der reduzierten Ziel-Helligkeit (`hvDimPct`) statt bis 100 %
+
+**Fixes am Folgetag (2026-07-26):**
+- Integer-Underflow bei niedriger Dimm-Helligkeit (siehe unten)
+- Röhren blieben nach `cancelDigitFade()` teilweise gedimmt hängen
+- Alter gemeinsamer Schalter (GPIO7) wird im Pro-Röhre-Modus dauerhaft auf HIGH gehalten, damit er die Anodenspannung nicht sperrt, falls er bei der Umrüstung nicht entfernt oder überbrückt wurde
+
+### Problem: Integer-Underflow bei niedriger Dimm-Helligkeit
+**Beobachtung:** Bei sehr niedriger Nacht-Dimm-Helligkeit (≤ 5 %) lieferte die Fade-Berechnung statt einer gleichmäßigen Rampe zufällig springende Helligkeitswerte.
+**Ursache:** Eine `uint8_t`-Subtraktion mit negativem Zwischenergebnis lief unter.
+**Lösung:** Mindest-Dimm-Wert proportional zur Ziel-Helligkeit berechnet, dazu eine defensive Begrenzung in der Fade-Funktion.
+
+**Dokumentation:** Systemdokumentation (`hardware.md`, `firmware.md`, `SUMMARY.md`), Bedienungsanleitung (Kapitel „Weicher Ziffernwechsel“, Technische Daten) und Website (`aufbau.html`, `features.html`, `geschichte.html` Phase 10, i18n-Wörterbücher) aktualisiert.
+
+---
+
+## Phase 11 – Brownout-Fix, Dimmung & weicherer Ziffernwechsel (2026-10-01 bis 2026-10-13)
+
+### Problem: Unsauberer Start je nach Netzteil
+**Beobachtung:** Beim Einschalten blinkte die Uhr, die Uhrzeit blieb stehen oder die Röhren blitzten auf – abhängig vom verwendeten Netzteil.
+**Ursache:** Zu hoher Röhrenstrom. Die Anodenwiderstände R65–R70 auf dem Display Board hatten 10 kΩ (Referenzuhr: 33 kΩ); mit 6 Röhren zog die Uhr über 1 A an 5 V, und je nach Netzteil brach die Versorgung ein.
+**Lösung (Hardware):** R65–R70 auf 22 kΩ – damit ~760 mA, die Uhr läuft an allen getesteten Netzteilen. In der Doku waren R65–R70 zuvor fälschlich als I²C-Pull-ups geführt; korrigiert (die Pull-ups sind R1/R3 auf dem Logic Board).
+
+**Firmware – Einschaltlasten zeitlich entzerren (`setup()`):**
+- `hvDimmerInit()` startet mit geschlossenen Anoden (Duty 0); die Kathoden werden bereits gesetzt, die Röhren ziehen aber noch keinen Strom
+- Zuerst startet das Funkmodul/der AP (`setupWifiRadio()`, HF-Kalibrierung = Stromspitze), solange die Röhren noch aus sind
+- Danach blendet `hvDimmerSoftStart()` die Röhren nacheinander auf (6 × 200 ms in 10-ms-Schritten)
+- Erst dann folgen die Heimnetz-Verbindung (`setupWifi()`) und der Web-Server
+
+**Firmware – dauerhaftes Startprotokoll (`boot_diag.ino`/`boot_diag.h`, neu):**
+- Pro Start ein Eintrag mit Reset-Grund (`esp_reset_reason()`), zuletzt erreichtem Start-Schritt (`BootStage`: Einstellungen, MCP23017, Funk, Röhren, Heimnetz, Web-Server, fertig, läuft 10 s/60 s/10 min) und Laufzeit
+- Ringpuffer mit 20 Einträgen im NVS – überlebt auch vollständigen Spannungsverlust; die Uhr kann am problematischen Netzteil laufen und die Historie danach am PC ausgelesen werden
+- Ausgabe auf der seriellen Konsole beim Booten und nochmals am Ende von `setup()`, falls der USB-CDC-Monitor die erste Ausgabe verpasst hat
+
+Im selben Schritt wurde `HV_PER_TUBE_DIMMER` aktiviert (seitdem Standard in der Firmware) und `DIGIT_FADE_MIN_DUTY` auf 0 gesetzt.
+
+### Problem: Dimm-Regler fast wirkungslos (2026-10-02)
+**Beobachtung:** Im Nacht-Modus wurden die Röhren zwischen 60 % und 2 % Dimm-Helligkeit kaum dunkler, obwohl die Firmware nachweislich den richtigen Duty an die Pins lieferte.
+**Ursache:** Abschaltverzögerung der Pro-Röhre-TLP627. Jeder Darlington-Koppler schaltet nur ~1,5 mA Röhrenstrom bei ~20 mA LED-Strom und ist dadurch tief übersteuert; die Verzögerung verlängert jeden Ein-Puls um einige Millisekunden – bei 200 Hz (5 ms Periode) blieb vom Dimmbereich kaum etwas übrig.
+**Lösung:**
+- `HV_PWM_FREQ_HZ` 200 → 100 Hz – die Verzögerung wirkt nur noch halb so stark, Dimmung auf der Hardware getestet und ausreichend
+- LEDC mit 10 statt 8 Bit (`HV_PWM_RES_BITS`), weil der ESP32-S3-Core LEDC mit 40 MHz taktet und mit 8 Bit erst ab ~153 Hz einrichten kann; `hvDuty()` skaliert die firmwareweit genutzten Werte 0–255 auf 0–1023
+- Startmeldung mit der tatsächlichen PWM-Frequenz (seit 2026-10-13 erst nach dem Aufblenden, da `ledcReadFreq()` bei Duty 0 nur 0 Hz meldet)
+
+### Problem: Sekundenwechsel wirkte wie Wegtauchen statt Überblenden (2026-10-13)
+**Ursache:** Nixies werden erst bei kleinem Tastverhältnis sichtbar dunkler (logarithmische Wahrnehmung plus TLP627-Abschaltverzögerung); eine lineare Rampe verbrachte die meiste Zeit im unsichtbaren Bereich. Außerdem wurde der Sekundenwechsel bei 500-ms-RTC-Abfrage bis zu eine halbe Sekunde verspätet erkannt.
+**Lösung (Firmware):**
+- `fadeDutyCurve()` in `digit_fade_math.h`: Potenzkurve in 10 Bit (Abblenden max·(1−t)^γ, Aufblenden max·t^γ), `DIGIT_FADE_GAMMA` 4,0 an der Hardware abgestimmt; Host-Test erweitert
+- `digit_fade.ino` rechnet direkt in 10 Bit über `hvDimmerSetDutyTube10()`; Auflösung, `HV_DUTY_MAX` und `hvDuty()` liegen jetzt in `hv_dimmer.h`
+- `DIGIT_FADE_MS` 900 ms für Sekundentakt und Zeit/Datum-Wechsel
+- `RTC_POLL_MS` 500 → 50 ms – der Sekundentakt schwankt nicht mehr sichtbar
+
+**Lösung (Hardware):** R76 (LED-Vorwiderstand des TLP627 der Sekundeneiner) 100 Ω → 1,5 kΩ: Der Koppler ist nicht mehr übersteuert und schaltet schnell ab, der Wechsel wird richtig weich. R71–R75 bleiben bewusst bei 100 Ω – die übrigen Röhren blenden dadurch gestaffelt (gewollter Effekt bei 0, 10, 20 … Sekunden).
+
+**Dokumentation:** Systemdokumentation (`hardware.md`, `firmware.md`, `gen_sysdoc.py`, ODT/PDF), KiCad-Schaltplan (R65–R70 = 22 kΩ, R76 = 1k5) samt Exporten und Leiterplatten-ZIP aktualisiert.
+
+---
+
+## Aktueller Stand (2026-12-11)
 
 | Komponente | Status |
 |---|---|
@@ -223,7 +319,7 @@ Technische Dokumentation (ODT) mit eingebetteten Schaltplänen:
 | NeoPixel (10×, Hintergrund + Trennpunkte) | ✓ funktionsfähig |
 | Animationen (Rainbow, Static, Pulse) | ✓ funktionsfähig |
 | Slot-Machine-Animation + Intervall, Geschwindigkeit einstellbar | ✓ funktionsfähig |
-| Weicher Ziffernwechsel (Sekundentakt/Datum-Übergang) | ✓ funktionsfähig, auf Hardware getestet |
+| Weicher Ziffernwechsel (Sekundentakt/Datum-Übergang, auch im Nacht-Modus) | ✓ funktionsfähig, auf Hardware getestet |
 | Taster (SET, UP, DOWN, LIGHT) | ✓ funktionsfähig |
 | IR-Fernbedienung (7 Funktionen) | ✓ funktionsfähig |
 | Web-Interface | ✓ funktionsfähig |
@@ -232,3 +328,8 @@ Technische Dokumentation (ODT) mit eingebetteten Schaltplänen:
 | mDNS (`nixieclockcs.local`) | ✓ funktionsfähig |
 | WiFi-Scan | – entfernt |
 | Nacht-Modus HV-Anodendimmung (TLP627, `hv_dimmer.ino`) | ✓ funktionsfähig, auf Hardware getestet |
+| Pro-Röhre-HV-Dimmer (6× TLP627, `HV_PER_TUBE_DIMMER`, 100 Hz/10 Bit) | ✓ funktionsfähig, auf Hardware getestet, Switch aktiviert |
+| Röhrentest (Ziffern 0–9 auf allen Röhren, Web-UI) | ✓ funktionsfähig, auf Hardware getestet |
+| Einschalt-Sanftanlauf (Funk vor Röhren, Röhren nacheinander) + Anodenwiderstände 22 kΩ | ✓ funktionsfähig, an allen getesteten Netzteilen |
+| Boot-Diagnose (Startprotokoll im NVS, `boot_diag.ino`) | ✓ implementiert |
+| Website-Sprachumschalter DE/EN | ✓ funktionsfähig |
